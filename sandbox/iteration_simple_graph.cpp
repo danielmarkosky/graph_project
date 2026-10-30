@@ -31,8 +31,7 @@ int main() {
 
     while (iter < max_iterations and graph.isConnected()) {
         iter++;
-        std::vector<std::pair<int, int>> changed_edges =
-            std::move(graph.iterate());
+        std::vector<std::pair<int, int>> changed_edges = graph.iterate();
         nlohmann::json j = duck::get_json_from_vector(changed_edges);
         duck::write_json_to_file(j, directory_path,
                                  std::to_string(iter) + ".json");

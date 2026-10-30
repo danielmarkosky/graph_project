@@ -6,8 +6,10 @@ class DuckDuckConan(ConanFile):
     generators = "CMakeDeps", "CMakeToolchain"
 
     def configure(self):
+        # The code needs C++20 (jthread, semaphore). Dependencies built for
+        # an older standard are still compatible and are reused.
         if self.settings.compiler.cppstd:
-            self.settings.compiler.cppstd = "17"
+            self.settings.compiler.cppstd = "20"
 
     def requirements(self):
         self.requires("boost/1.87.0")
@@ -21,3 +23,4 @@ class DuckDuckConan(ConanFile):
         cmake = CMake(self)
         cmake.configure()
         cmake.build()
+        cmake.test()

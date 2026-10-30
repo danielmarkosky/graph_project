@@ -1,5 +1,8 @@
 #include "graph.h"
 
+#include <algorithm>
+#include <bit>
+#include <cstdint>
 #include <queue>
 #include <stdexcept>
 #include <string>
@@ -126,10 +129,55 @@ std::vector<int> duck::Graph::shortestPaths(int node) {
     return distances;
 }
 
+// The same breadth-first search as shortestPaths(), but with every adjacency
+// row stored as a bitset: a whole frontier is expanded with bitwise ORs, 64
+// nodes per machine word. About n^3 / 64 operations instead of n^3; this is
+// most of the work in every DependedIterationGraph iteration.
 std::vector<std::vector<int>> duck::Graph::allShortestPaths() {
-    std::vector<std::vector<int>> distances;
-    for (int ii = 0; ii < num_nodes; ii++) {
-        distances.push_back(this->shortestPaths(ii));
+    const int n = num_nodes;
+    const int words = (n + 63) / 64;
+    auto bit = [](int node) { return uint64_t{1} << (node % 64); };
+
+    std::vector<uint64_t> rows(static_cast<size_t>(n) * words, 0);
+    for (auto [it, end] = boost::edges(graph); it != end; ++it) {
+        int a = boost::source(*it, graph);
+        int b = boost::target(*it, graph);
+        rows[a * words + b / 64] |= bit(b);
+        rows[b * words + a / 64] |= bit(a);
+    }
+
+    std::vector<std::vector<int>> distances(n, std::vector<int>(n, -1));
+    std::vector<uint64_t> visited(words), frontier(words), next(words);
+    for (int source = 0; source < n; source++) {
+        std::fill(visited.begin(), visited.end(), 0);
+        std::fill(frontier.begin(), frontier.end(), 0);
+        visited[source / 64] = frontier[source / 64] = bit(source);
+        distances[source][source] = 0;
+        for (int distance = 1;; distance++) {
+            std::fill(next.begin(), next.end(), 0);
+            for (int ww = 0; ww < words; ww++) {
+                for (uint64_t bits = frontier[ww]; bits; bits &= bits - 1) {
+                    int node = ww * 64 + std::countr_zero(bits);
+                    for (int kk = 0; kk < words; kk++) {
+                        next[kk] |= rows[node * words + kk];
+                    }
+                }
+            }
+            bool found_any = false;
+            for (int ww = 0; ww < words; ww++) {
+                next[ww] &= ~visited[ww];
+                visited[ww] |= next[ww];
+                found_any = found_any or next[ww] != 0;
+                for (uint64_t bits = next[ww]; bits; bits &= bits - 1) {
+                    distances[source][ww * 64 + std::countr_zero(bits)] =
+                        distance;
+                }
+            }
+            if (!found_any) {
+                break;
+            }
+            std::swap(frontier, next);
+        }
     }
     return distances;
 }

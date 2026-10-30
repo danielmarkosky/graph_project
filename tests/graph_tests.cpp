@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
+#include "../src/generators.h"
 #include "../src/graph.h"
 
 TEST(GraphTest, Constructor) {
@@ -132,6 +135,31 @@ TEST(GraphTest, ShortestPaths) {
     EXPECT_EQ(distances[1][3], 2);
     EXPECT_EQ(distances[4][4], 0);
     EXPECT_THROW(graph.shortestPaths(5), std::out_of_range);
+}
+
+TEST(GraphTest, AllShortestPathsMatchesSingleSource) {
+    // allShortestPaths() packs 64 nodes per word, so try sizes around that.
+    for (int n : {1, 2, 63, 64, 65, 130}) {
+        int max_edges = n * (n - 1) / 2;
+        std::vector<duck::Graph> graphs = {
+            duck::random_graph(n, n - 1),
+            duck::random_graph(n, std::min(3 * n, max_edges)),
+            duck::random_graph(n, max_edges), duck::Graph(n)};
+        // Two separate paths: nodes in different halves can't reach each other.
+        std::vector<std::pair<int, int>> two_paths;
+        for (int ii = 0; ii + 1 < n; ii++) {
+            if (ii + 1 != n / 2) {
+                two_paths.push_back({ii, ii + 1});
+            }
+        }
+        graphs.push_back(duck::Graph(n, two_paths));
+        for (auto& graph : graphs) {
+            auto all = graph.allShortestPaths();
+            for (int ii = 0; ii < n; ii++) {
+                EXPECT_EQ(all[ii], graph.shortestPaths(ii)) << "n = " << n;
+            }
+        }
+    }
 }
 
 TEST(GraphTest, ShortestPathsTakesShortcut) {
