@@ -30,3 +30,10 @@ target_link_libraries(${PROJECT_NAME}_study_simple_graphs ${PACKAGES})
 
 add_executable(${PROJECT_NAME}_iteration_simple_graph ${SRC_FILES} "sandbox/iteration_simple_graph.cpp")
 target_link_libraries(${PROJECT_NAME}_iteration_simple_graph ${PACKAGES})
+
+add_executable(${PROJECT_NAME}_compare_structures ${SRC_FILES} "sandbox/compare_structures.cpp")
+target_link_libraries(${PROJECT_NAME}_compare_structures ${PACKAGES})
+
+# Records one simulation for viewer/index.html.
+add_executable(${PROJECT_NAME}_record_simulation ${SRC_FILES} "sandbox/record_simulation.cpp")
+target_link_libraries(${PROJECT_NAME}_record_simulation ${PACKAGES})

@@ -33,3 +33,22 @@ In the root directory of the project, run:
 conan install . --build=missing
 conan build .
 ```
+
+The programs end up in `build/Release/`. Run them from the project root, so results land in `results/`.
+
+## Programs
+ - `DuckyDuck_unit_tests` - the tests.
+ - `DuckyDuck_compare_structures` - how long different starting graphs stay connected under the c/d² model. Sweeps starting structures, values of c and edge removal probabilities, and writes every run to `results/compare_structures<time>/results.json`. Try `--help`, for example:
+   ```
+   ./build/Release/DuckyDuck_compare_structures --strengths 0.02 0.05 --runs 200
+   ```
+ - `DuckyDuck_record_simulation` - runs one simulation and records every iteration, for the viewer below:
+   ```
+   ./build/Release/DuckyDuck_record_simulation --structure cliques --groups 6 --nodes 36 --edges 95 --strength 0.04 --p-remove 0.04 --keep-going
+   ```
+ - `DuckyDuck_study_simple_graphs`, `DuckyDuck_iteration_simple_graph` - older experiments with the uniform model.
+
+Starting structures (all connected, with exactly the number of edges you ask for): `random`, `star`, `preferential` (a few big hubs), `communities` (groups with most edges inside them) and `cliques` (groups that are as close to cliques as the edge count allows).
+
+## Watching a simulation
+Open `viewer/index.html` in a browser and load a recording made by `DuckyDuck_record_simulation` (or drop the file on the page). You can play it, step through it, drag nodes around, and color the nodes by group or by connected component. Edges added in the current iteration are green, removed ones are dashed red, and nodes that lost all their edges get a red ring. The page loads d3 from a CDN, so it needs an internet connection.

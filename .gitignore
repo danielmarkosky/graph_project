@@ -1,0 +1,6 @@
+build/
+CMakeUserPresets.json
+
+# Simulation output; results/duck keeps the directory in git.
+results/*
+!results/duck
