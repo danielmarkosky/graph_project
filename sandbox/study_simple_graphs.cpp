@@ -3,6 +3,7 @@
 #include <iostream>
 #include <mutex>
 #include <nlohmann/json.hpp>
+#include <numeric>
 #include <semaphore>
 #include <thread>
 #include <unordered_map>
@@ -56,23 +57,32 @@ void perform_iterations(double p_add, double p_remove, int num_of_nodes,
     auto start = std::chrono::high_resolution_clock::now();
 
     std::vector<long> iterations(num_of_tries);
+    // Tries that hit max_iterations; their count is a lower bound, so the
+    // average is biased low when this is non-zero.
+    int num_still_connected = 0;
     for (int ii = 0; ii < num_of_tries; ii++) {
         duck::SimpleGraph graph(num_of_nodes, p_add, p_remove);
         int iter = 0;
-        while (iter++ < max_iterations && graph.isConnected()) {
+        while (iter < max_iterations && graph.isConnected()) {
             graph.iterate();
+            iter++;
+        }
+        if (graph.isConnected()) {
+            num_still_connected++;
         }
         iterations[ii] = iter;
     }
+    // 0L, not 0: the sum is accumulated in the type of the initial value.
     double average_number_of_iterations =
-        std::accumulate(iterations.begin(), iterations.end(), 0) /
+        std::accumulate(iterations.begin(), iterations.end(), 0L) /
         static_cast<double>(num_of_tries);
 
     nlohmann::json result = {
         {"p_add", p_add},
         {"p_remove", p_remove},
         {"num_of_nodes", num_of_nodes},
-        {"average_iterations", average_number_of_iterations}};
+        {"average_iterations", average_number_of_iterations},
+        {"num_still_connected", num_still_connected}};
 
     duck::write_json_to_file(result, directory_path,
                              std::to_string(file_counter++) + ".json");
@@ -84,6 +94,7 @@ void perform_iterations(double p_add, double p_remove, int num_of_nodes,
     std::cout << "p_add: " << p_add << ", p_remove: " << p_remove
               << ", num_of_nodes: " << num_of_nodes
               << ", average_iterations: " << average_number_of_iterations
+              << ", still_connected: " << num_still_connected
               << ", duration: " << duration.count() << " s" << std::endl;
 
     semaphore.release();

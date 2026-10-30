@@ -1,13 +1,37 @@
 #include "graph.h"
 
+#include <stdexcept>
+
 #include "utils.h"
+
+namespace {
+
+int num_nodes_from_json(const nlohmann::json& j) {
+    int n = j.at("num_nodes").get<int>();
+    if (n < 0) {
+        throw std::invalid_argument("num_nodes must not be negative");
+    }
+    return n;
+}
+
+}  // namespace
 
 duck::Graph::Graph(int n) : graph(n), num_nodes(n) {}
 
-duck::Graph::Graph(const nlohmann::json& j)
-    : graph(j["num_nodes"]), num_nodes(j["num_nodes"]) {
-    for (const auto& edge : j["edges"]) {
-        boost::add_edge(edge[0], edge[1], graph);
+// Throws nlohmann::json::exception if "num_nodes" or "edges" is missing or has
+// the wrong type, and std::invalid_argument / std::out_of_range for bad values.
+duck::Graph::Graph(const nlohmann::json& j) : Graph(num_nodes_from_json(j)) {
+    for (const auto& edge : j.at("edges")) {
+        if (edge.size() != 2) {
+            throw std::invalid_argument("edge must have exactly 2 nodes: " +
+                                        edge.dump());
+        }
+        int ii = edge.at(0).get<int>();
+        int jj = edge.at(1).get<int>();
+        if (ii < 0 or ii >= num_nodes or jj < 0 or jj >= num_nodes) {
+            throw std::out_of_range("edge node out of range: " + edge.dump());
+        }
+        this->addEdge(ii, jj);
     }
 }
 
@@ -89,6 +113,7 @@ nlohmann::json duck::Graph::getJson() {
 
     nlohmann::json j;
     j["num_nodes"] = num_nodes;
+    j["edges"] = nlohmann::json::array();
     std::pair<EdgeIterator, EdgeIterator> edgePair = boost::edges(graph);
     for (EdgeIterator ei = edgePair.first; ei != edgePair.second; ++ei) {
         j["edges"].push_back({source(*ei, graph), target(*ei, graph)});

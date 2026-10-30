@@ -1,8 +1,9 @@
 #include "utils.h"
 
 bool duck::chance_with_probability(double p) {
-    static std::random_device rd;
-    static std::mt19937 gen(rd());
+    // One generator per thread: std::mt19937 is not safe to share between
+    // threads (study_simple_graphs runs many simulations in parallel).
+    thread_local std::mt19937 gen(std::random_device{}());
     std::uniform_real_distribution<> dis(0.0, 1.0);
     return dis(gen) < p;
 }
@@ -39,15 +40,18 @@ nlohmann::json duck::get_json_from_map(
 
 nlohmann::json duck::get_json_from_vector(
     const std::vector<std::pair<int, int>>& vector) {
-    nlohmann::json j;
+    // Same edge format as Graph::getJson(): [[a, b], ...], and [] when empty.
+    nlohmann::json j = nlohmann::json::array();
     for (const auto& pair : vector) {
-        j.push_back({{pair.first, pair.second}});
+        j.push_back({pair.first, pair.second});
     }
     return j;
 }
 
 void duck::create_directory(const std::string& path) {
-    std::filesystem::create_directory(path);
+    // Also creates missing parents (e.g. "results/") so the simulations work
+    // from any working directory.
+    std::filesystem::create_directories(path);
 }
 
 void duck::write_json_to_file(const nlohmann::json& j, const std::string& path,

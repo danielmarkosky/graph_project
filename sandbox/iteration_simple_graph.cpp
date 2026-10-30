@@ -29,7 +29,8 @@ int main() {
     duck::SimpleGraph graph(num_of_nodes, 0.5, 0.5);
     int iter = 0;
 
-    while (iter++ < max_iterations and graph.isConnected()) {
+    while (iter < max_iterations and graph.isConnected()) {
+        iter++;
         std::vector<std::pair<int, int>> changed_edges =
             std::move(graph.iterate());
         nlohmann::json j = duck::get_json_from_vector(changed_edges);
