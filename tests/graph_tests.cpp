@@ -75,3 +75,67 @@ TEST(GraphTest, JsonConstructorRejectsBadInput) {
     EXPECT_THROW(duck::Graph(json{{"num_nodes", 3}, {"edges", {{0, 1, 2}}}}),
                  std::invalid_argument);
 }
+
+TEST(GraphTest, IterateWithPairRules) {
+    // Build a star around node 0 from an empty graph.
+    duck::Graph graph(5);
+    auto changed_edges =
+        graph.iterate([](int ii, int) { return ii == 0 ? 1.0 : 0.0; },
+                      [](int, int) { return 0.0; });
+    EXPECT_EQ(changed_edges.size(), 4);
+    EXPECT_EQ(graph.numOfEdges(), 4);
+    EXPECT_TRUE(graph.hasEdge(0, 4));
+    EXPECT_FALSE(graph.hasEdge(1, 2));
+    EXPECT_TRUE(graph.isConnected());
+
+    // Cut node 4 off.
+    graph.iterate([](int, int) { return 0.0; },
+                  [](int, int jj) { return jj == 4 ? 1.0 : 0.0; });
+    EXPECT_EQ(graph.numOfEdges(), 3);
+    EXPECT_FALSE(graph.hasEdge(0, 4));
+    EXPECT_FALSE(graph.isConnected());
+}
+
+TEST(GraphTest, IterateRulesSeeGraphBeforeIteration) {
+    // If edges were changed while the rules are evaluated, only the first
+    // pair would be added.
+    duck::Graph graph(5);
+    graph.iterate(
+        [&graph](int, int) { return graph.numOfEdges() == 0 ? 1.0 : 0.0; },
+        [](int, int) { return 0.0; });
+    EXPECT_EQ(graph.numOfEdges(), 10);
+}
+
+TEST(GraphTest, EdgeListConstructor) {
+    duck::Graph graph(4, {{0, 1}, {1, 2}});
+    EXPECT_EQ(graph.numOfNodes(), 4);
+    EXPECT_EQ(graph.numOfEdges(), 2);
+    EXPECT_TRUE(graph.hasEdge(1, 0));
+    EXPECT_FALSE(graph.hasEdge(2, 3));
+    EXPECT_THROW(duck::Graph(3, {{0, 3}}), std::out_of_range);
+    EXPECT_THROW(duck::Graph(3, {{1, 1}}), std::invalid_argument);
+}
+
+TEST(GraphTest, Degree) {
+    duck::Graph graph(4, {{0, 1}, {0, 2}, {0, 3}});
+    EXPECT_EQ(graph.degree(0), 3);
+    EXPECT_EQ(graph.degree(1), 1);
+}
+
+TEST(GraphTest, ShortestPaths) {
+    // Path 0 - 1 - 2 - 3, and 4 on its own.
+    duck::Graph graph(5, {{0, 1}, {1, 2}, {2, 3}});
+    EXPECT_EQ(graph.shortestPaths(0), std::vector<int>({0, 1, 2, 3, -1}));
+    EXPECT_EQ(graph.shortestPaths(4), std::vector<int>({-1, -1, -1, -1, 0}));
+    auto distances = graph.allShortestPaths();
+    EXPECT_EQ(distances[3][1], 2);
+    EXPECT_EQ(distances[1][3], 2);
+    EXPECT_EQ(distances[4][4], 0);
+    EXPECT_THROW(graph.shortestPaths(5), std::out_of_range);
+}
+
+TEST(GraphTest, ShortestPathsTakesShortcut) {
+    // Ring of 6 nodes: the far side is reached both ways round.
+    duck::Graph graph(6, {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 0}});
+    EXPECT_EQ(graph.shortestPaths(0), std::vector<int>({0, 1, 2, 3, 2, 1}));
+}

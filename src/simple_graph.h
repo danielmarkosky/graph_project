@@ -10,7 +10,10 @@ class SimpleGraph : public Graph {
     double probability_remove;
 
    public:
+    // Starts from the complete graph.
     SimpleGraph(int num_of_nodes, double p_add = 0.5, double p_remove = 0.5);
+    SimpleGraph(const Graph& start, double p_add, double p_remove);
+    using Graph::iterate;
     std::vector<std::pair<int, int>> iterate() override;
 };
 

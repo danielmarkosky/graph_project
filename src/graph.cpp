@@ -1,6 +1,8 @@
 #include "graph.h"
 
+#include <queue>
 #include <stdexcept>
+#include <string>
 
 #include "utils.h"
 
@@ -14,26 +16,43 @@ int num_nodes_from_json(const nlohmann::json& j) {
     return n;
 }
 
-}  // namespace
-
-duck::Graph::Graph(int n) : graph(n), num_nodes(n) {}
-
-// Throws nlohmann::json::exception if "num_nodes" or "edges" is missing or has
-// the wrong type, and std::invalid_argument / std::out_of_range for bad values.
-duck::Graph::Graph(const nlohmann::json& j) : Graph(num_nodes_from_json(j)) {
+std::vector<std::pair<int, int>> edges_from_json(const nlohmann::json& j) {
+    std::vector<std::pair<int, int>> edges;
     for (const auto& edge : j.at("edges")) {
         if (edge.size() != 2) {
             throw std::invalid_argument("edge must have exactly 2 nodes: " +
                                         edge.dump());
         }
-        int ii = edge.at(0).get<int>();
-        int jj = edge.at(1).get<int>();
+        edges.push_back({edge.at(0).get<int>(), edge.at(1).get<int>()});
+    }
+    return edges;
+}
+
+}  // namespace
+
+duck::Graph::Graph(int n) : graph(n), num_nodes(n) {}
+
+// Throws std::out_of_range for a node outside [0, n) and std::invalid_argument
+// for a self-loop.
+duck::Graph::Graph(int n, const std::vector<std::pair<int, int>>& edges)
+    : Graph(n) {
+    for (const auto& [ii, jj] : edges) {
         if (ii < 0 or ii >= num_nodes or jj < 0 or jj >= num_nodes) {
-            throw std::out_of_range("edge node out of range: " + edge.dump());
+            throw std::out_of_range("edge node out of range: " +
+                                    std::to_string(ii) + ", " +
+                                    std::to_string(jj));
+        }
+        if (ii == jj) {
+            throw std::invalid_argument("self-loop: " + std::to_string(ii));
         }
         this->addEdge(ii, jj);
     }
 }
+
+// Throws nlohmann::json::exception if "num_nodes" or "edges" is missing or has
+// the wrong type, and std::invalid_argument / std::out_of_range for bad values.
+duck::Graph::Graph(const nlohmann::json& j)
+    : Graph(num_nodes_from_json(j), edges_from_json(j)) {}
 
 // TODO Error handling
 void duck::Graph::addEdge(int ii, int jj) { boost::add_edge(ii, jj, graph); }
@@ -51,35 +70,16 @@ bool duck::Graph::isConnected() {
 
 std::vector<std::pair<int, int>> duck::Graph::iterate() { return {}; }
 
+// All probabilities are evaluated on the graph as it was before this iteration;
+// the changes are applied afterwards, all at once.
 std::vector<std::pair<int, int>> duck::Graph::iterate(
-    const std::function<bool()>& rule_to_add,
-    const std::function<bool()>& rule_to_remove) {
+    const EdgeProbability& p_add, const EdgeProbability& p_remove) {
     std::vector<std::pair<int, int>> change_edges;
     for (int ii = 0; ii < this->num_nodes; ii++) {
         for (int jj = ii + 1; jj < this->num_nodes; jj++) {
-            if ((this->hasEdge(ii, jj) and rule_to_remove()) or
-                (!this->hasEdge(ii, jj) and rule_to_add())) {
-                change_edges.push_back({ii, jj});
-            }
-        }
-    }
-    for (const auto& edge : change_edges) {
-        if (this->hasEdge(edge.first, edge.second)) {
-            this->removeEdge(edge.first, edge.second);
-        } else {
-            this->addEdge(edge.first, edge.second);
-        }
-    }
-    return change_edges;
-}
-
-std::vector<std::pair<int, int>> duck::Graph::iterate(
-    const RulesMap& rules_to_add, const RulesMap& rules_to_remove) {
-    std::vector<std::pair<int, int>> change_edges;
-    for (int ii = 0; ii < this->num_nodes; ii++) {
-        for (int jj = ii + 1; jj < this->num_nodes; jj++) {
-            if ((this->hasEdge(ii, jj) and rules_to_remove.at(ii).at(jj)()) or
-                (!this->hasEdge(ii, jj) and rules_to_add.at(ii).at(jj)())) {
+            const EdgeProbability& p =
+                this->hasEdge(ii, jj) ? p_remove : p_add;
+            if (duck::chance_with_probability(p(ii, jj))) {
                 change_edges.push_back({ii, jj});
             }
         }
@@ -102,9 +102,36 @@ bool duck::Graph::hasEdge(int ii, int jj) {
     return boost::edge(ii, jj, graph).second;
 }
 
+int duck::Graph::degree(int node) { return boost::out_degree(node, graph); }
+
+// Breadth-first search: edges have no weights, so the first time a node is
+// reached is along a shortest path.
 std::vector<int> duck::Graph::shortestPaths(int node) {
-    // TODO !!! This is not the best way to do this
-    return {};
+    std::vector<int> distances(num_nodes, -1);
+    std::queue<int> queue;
+    distances.at(node) = 0;
+    queue.push(node);
+    while (!queue.empty()) {
+        int current = queue.front();
+        queue.pop();
+        for (auto [it, end] = boost::adjacent_vertices(current, graph);
+             it != end; ++it) {
+            int next = *it;
+            if (distances[next] < 0) {
+                distances[next] = distances[current] + 1;
+                queue.push(next);
+            }
+        }
+    }
+    return distances;
+}
+
+std::vector<std::vector<int>> duck::Graph::allShortestPaths() {
+    std::vector<std::vector<int>> distances;
+    for (int ii = 0; ii < num_nodes; ii++) {
+        distances.push_back(this->shortestPaths(ii));
+    }
+    return distances;
 }
 
 nlohmann::json duck::Graph::getJson() {

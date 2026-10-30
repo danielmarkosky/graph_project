@@ -12,7 +12,13 @@
 
 namespace duck {
 
+// Random engine behind all the random functions; one per thread.
+std::mt19937& random_engine();
+
 bool chance_with_probability(double);
+
+// Uniformly random integer from [min, max].
+int random_int(int min, int max);
 
 std::string get_unique_name();
 

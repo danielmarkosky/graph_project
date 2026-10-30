@@ -1,11 +1,20 @@
 #include "utils.h"
 
-bool duck::chance_with_probability(double p) {
+std::mt19937& duck::random_engine() {
     // One generator per thread: std::mt19937 is not safe to share between
     // threads (study_simple_graphs runs many simulations in parallel).
     thread_local std::mt19937 gen(std::random_device{}());
+    return gen;
+}
+
+bool duck::chance_with_probability(double p) {
     std::uniform_real_distribution<> dis(0.0, 1.0);
-    return dis(gen) < p;
+    return dis(duck::random_engine()) < p;
+}
+
+int duck::random_int(int min, int max) {
+    std::uniform_int_distribution<> dis(min, max);
+    return dis(duck::random_engine());
 }
 
 std::string duck::get_unique_name() {
