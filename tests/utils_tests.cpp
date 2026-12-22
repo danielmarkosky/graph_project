@@ -60,3 +60,23 @@ TEST(UtilsTest, GetJsonFromMap) {
     EXPECT_EQ(j["key2"]["3"], 3.3);
     EXPECT_EQ(j["key2"]["4"], 4.4);
 }
+
+TEST(UtilsTest, GetJsonFromVector) {
+    nlohmann::json j = duck::get_json_from_vector({{0, 1}, {2, 3}});
+    EXPECT_EQ(j, nlohmann::json::parse("[[0, 1], [2, 3]]"));
+}
+
+TEST(UtilsTest, GetJsonFromVectorEmpty) {
+    nlohmann::json j = duck::get_json_from_vector({});
+    EXPECT_EQ(j, nlohmann::json::array());
+}
+
+TEST(UtilsTest, CreateDirectoryWithMissingParents) {
+    std::filesystem::path root =
+        std::filesystem::temp_directory_path() /
+        ("duck_test_" + duck::get_unique_name());
+    std::filesystem::path nested = root / "results" / "run";
+    duck::create_directory(nested.string());
+    EXPECT_TRUE(std::filesystem::is_directory(nested));
+    std::filesystem::remove_all(root);
+}

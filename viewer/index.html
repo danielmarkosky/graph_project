@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DuckyDuck Graph Player</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Layout: an instrument panel. The graph fills the stage, the transport bar
+     sits under it, and the readout column on the right reports what changed. */
+  :root {
+    --bg: #eef1f4;
+    --surface: #ffffff;
+    --ink: #17202c;
+    --muted: #5a6575;
+    --line: #d6dce4;
+    --accent: #2c56d1;
+    --accent-ink: #ffffff;
+    --edge: #a3adbb;
+    --node: #2a3341;
+    --added: #17885a;
+    --removed: #c63d36;
+    --ok-bg: #dff2e8;
+    --bad-bg: #fbe3e1;
+    --g1: #2c56d1;
+    --g2: #c2850f;
+    --g3: #0f8a7a;
+    --g4: #b03d8c;
+    --g5: #cf5a26;
+    --g6: #6650c6;
+    --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e131a;
+      --surface: #161d27;
+      --ink: #e5eaf1;
+      --muted: #97a3b4;
+      --line: #273141;
+      --accent: #7d9dff;
+      --accent-ink: #0e131a;
+      --edge: #4b596b;
+      --node: #d3dbe6;
+      --added: #45c58b;
+      --removed: #f0716a;
+      --ok-bg: #143327;
+      --bad-bg: #3a1a1a;
+      --g1: #7d9dff;
+      --g2: #e5b246;
+      --g3: #3fc1ad;
+      --g4: #e07bbe;
+      --g5: #f08a55;
+      --g6: #a592f3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e131a;
+    --surface: #161d27;
+    --ink: #e5eaf1;
+    --muted: #97a3b4;
+    --line: #273141;
+    --accent: #7d9dff;
+    --accent-ink: #0e131a;
+    --edge: #4b596b;
+    --node: #d3dbe6;
+    --added: #45c58b;
+    --removed: #f0716a;
+    --ok-bg: #143327;
+    --bad-bg: #3a1a1a;
+    --g1: #7d9dff;
+    --g2: #e5b246;
+    --g3: #3fc1ad;
+    --g4: #e07bbe;
+    --g5: #f08a55;
+    --g6: #a592f3;
+    color-scheme: dark;
+  }
+
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.45 var(--font-body);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    box-sizing: border-box;
+  }
+  *, *::before, *::after { box-sizing: inherit; }
+
+  .app {
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 12px;
+    padding-block: 14px;
+  }
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 20px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; min-width: 0; }
+  h1 {
+    margin: 0;
+    font: 600 1.45rem/1.1 var(--font-display);
+    letter-spacing: 0.01em;
+    text-wrap: balance;
+  }
+  .file-name {
+    color: var(--muted);
+    font: 0.85rem var(--font-data);
+    overflow-wrap: anywhere;
+  }
+  .bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  button, select, .button {
+    font: 500 0.9rem var(--font-body);
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 12px;
+    cursor: pointer;
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  button:hover:not(:disabled), .button:hover, select:hover { border-color: var(--muted); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .primary:hover:not(:disabled) { border-color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .file-input:focus-visible + .button { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .error {
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--bad-bg);
+    color: var(--ink);
+    border: 1px solid var(--removed);
+  }
+
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 290px;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .stage {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .stage.dragging { border-color: var(--accent); }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  .empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    padding: 24px;
+    gap: 10px;
+    max-width: 34rem;
+    margin: auto;
+  }
+  .empty h2 { margin: 0; font: 600 1.2rem var(--font-display); }
+  .empty p, .empty ol { margin: 0; color: var(--muted); }
+  .empty ol { padding-left: 1.2rem; display: grid; gap: 4px; }
+  code {
+    font: 0.82rem var(--font-data);
+    background: var(--bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .transport {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  .transport .icon { width: 36px; padding: 0; justify-content: center; }
+  .transport svg { width: 16px; height: 16px; fill: currentColor; }
+  .scrub { flex: 1 1 200px; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .scrub input { flex: 1; min-width: 0; accent-color: var(--accent); }
+  .counter { font: 0.85rem var(--font-data); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+  .speed { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.85rem; }
+
+  .panel {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    overflow-y: auto;
+    min-height: 0;
+    padding: 2px 2px 8px;
+  }
+  .panel h2 {
+    margin: 0 0 8px;
+    font: 600 0.72rem var(--font-body);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font: 600 0.95rem var(--font-display);
+    border: 1px solid transparent;
+  }
+  .chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .chip.ok { background: var(--ok-bg); color: var(--added); border-color: var(--added); }
+  .chip.bad { background: var(--bad-bg); color: var(--removed); border-color: var(--removed); }
+  .chip.idle { background: var(--surface); color: var(--muted); border-color: var(--line); }
+  .split-note { margin: 8px 0 0; color: var(--muted); font-size: 0.85rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .link-button { min-height: 0; padding: 2px 8px; font-size: 0.8rem; }
+
+  .readout { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 0; }
+  .readout div { background: var(--surface); padding: 10px 12px; min-width: 0; }
+  .readout dt { color: var(--muted); font-size: 0.75rem; }
+  .readout dd { margin: 2px 0 0; font: 500 1.25rem var(--font-data); font-variant-numeric: tabular-nums; }
+  .readout dd .plus { color: var(--added); }
+  .readout dd .minus { color: var(--removed); }
+
+  .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .segmented button { border: 0; border-radius: 0; min-height: 30px; }
+  .segmented button + button { border-left: 1px solid var(--line); }
+  .segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+  .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.85rem; }
+  .legend li { display: flex; align-items: center; gap: 10px; }
+  .swatch-line { width: 26px; height: 0; border-top: 2px solid var(--edge); flex: none; }
+  .swatch-line.added { border-top: 3px solid var(--added); }
+  .swatch-line.removed { border-top: 2px dashed var(--removed); }
+  .swatch-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; margin-inline: 7px; }
+  .swatch-dot.isolated { background: var(--surface); border: 2px solid var(--removed); }
+
+  .settings { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 0.85rem; }
+  .settings dt { color: var(--muted); }
+  .settings dd { margin: 0; font-family: var(--font-data); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+  @media (max-width: 760px) {
+    .app { height: auto; min-height: 100%; }
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+    .stage { height: clamp(320px, 62vh, 560px); }
+    .panel { grid-column: 1; grid-row: auto; overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="brand">
+      <h1>Graph Player</h1>
+      <span class="file-name" id="file-name">No recording loaded</span>
+    </div>
+    <div class="bar-actions">
+      <label for="example-select" id="example-label" hidden>Example</label>
+      <select id="example-select" hidden></select>
+      <input type="file" id="file-input" class="file-input" accept=".json,application/json">
+      <label for="file-input" class="button">Open recording…</label>
+    </div>
+  </header>
+
+  <p class="error" id="load-error" role="alert" hidden></p>
+
+  <main>
+    <section class="stage" id="stage" aria-label="Network drawing">
+      <canvas id="canvas"></canvas>
+      <div class="empty" id="empty-state">
+        <h2>Open a recording to watch the network change</h2>
+        <ol>
+          <li>Build the project with <code>conan build .</code></li>
+          <li>Record a simulation, for example<br><code>DuckyDuck_record_simulation --structure cliques --keep-going</code></li>
+          <li>Choose <strong>Open recording…</strong> or drop the JSON file here.</li>
+        </ol>
+      </div>
+    </section>
+
+    <div class="transport">
+      <button class="icon" id="first-button" aria-label="Go to the start" disabled>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg>
+      </button>
+      <button class="icon" id="back-button" aria-label="Previous iteration" disabled>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3v10L4 8z"/></svg>
+      </button>
+      <button class="icon primary" id="play-button" aria-label="Play" disabled>
+        <svg viewBox="0 0 16 16" aria-hidden="true" id="play-icon"><path d="M4 2.5v11L13.5 8z"/></svg>
+      </button>
+      <button class="icon" id="forward-button" aria-label="Next iteration" disabled>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l7-5z"/></svg>
+      </button>
+      <div class="scrub">
+        <input type="range" id="slider" min="0" max="0" value="0" step="1" aria-label="Iteration" disabled>
+        <span class="counter" id="counter">0 / 0</span>
+      </div>
+      <label class="speed" for="speed-select">Speed
+        <select id="speed-select">
+          <option value="1">1 / s</option>
+          <option value="2">2 / s</option>
+          <option value="4" selected>4 / s</option>
+          <option value="8">8 / s</option>
+          <option value="16">16 / s</option>
+        </select>
+      </label>
+    </div>
+
+    <aside class="panel" aria-label="Readout">
+      <div>
+        <span class="chip idle" id="status-chip">Nothing loaded</span>
+        <p class="split-note" id="split-note" hidden>
+          <span id="split-text"></span>
+          <button class="link-button" id="split-button">Jump there</button>
+        </p>
+      </div>
+
+      <dl class="readout">
+        <div><dt>Iteration</dt><dd id="iteration-value">–</dd></div>
+        <div><dt>Edges</dt><dd id="edges-value">–</dd></div>
+        <div><dt>This iteration</dt><dd id="step-value">–</dd></div>
+        <div><dt>Components</dt><dd id="components-value">–</dd></div>
+        <div><dt>Isolated nodes</dt><dd id="isolated-value">–</dd></div>
+        <div><dt>Nodes</dt><dd id="nodes-value">–</dd></div>
+      </dl>
+
+      <div>
+        <h2>Color nodes by</h2>
+        <div class="segmented" role="group" aria-label="Color nodes by">
+          <button id="color-group" aria-pressed="true">Group</button>
+          <button id="color-component" aria-pressed="false">Component</button>
+        </div>
+      </div>
+
+      <div>
+        <h2>Legend</h2>
+        <ul class="legend" id="legend"></ul>
+      </div>
+
+      <div>
+        <h2>Simulation</h2>
+        <dl class="settings" id="settings"><dt>Settings</dt><dd>appear here</dd></dl>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- Recordings to show without opening a file: a JSON array of
+     {"name": ..., "recording": ...}. Empty in the repository. -->
+<script type="application/json" id="embedded-recordings"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("canvas");
+  const ctx = canvas.getContext("2d");
+  const stage = $("stage");
+  const slider = $("slider");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let rec = null;          // the loaded recording
+  let nodes = [];          // d3 simulation nodes: {id, group, x, y}
+  let edges = new Set();   // current edges as "a-b" keys with a < b
+  let step = 0;            // 0 is the starting graph, k is after k iterations
+  let sim = null;
+  let numGroups = 1;
+  let degrees = [];
+  let componentOf = [];    // component rank of every node, 0 is the largest
+  let numComponents = 0;
+  let firstSplit = -1;
+  let playing = false;
+  let timer = null;
+  let colorBy = "group";
+  let colors = {};
+  let view = { x: 0, y: 0, k: 1, ready: false };
+  let examples = [];
+
+  const key = (a, b) => (a < b ? a + "-" + b : b + "-" + a);
+  const parseKey = (k) => k.split("-").map(Number);
+
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    const get = (name) => cs.getPropertyValue(name).trim();
+    colors = {
+      edge: get("--edge"), added: get("--added"), removed: get("--removed"),
+      node: get("--node"), surface: get("--surface"),
+      groups: [1, 2, 3, 4, 5, 6].map((i) => get("--g" + i)),
+    };
+  }
+
+  // ---- loading -------------------------------------------------------------
+
+  function showError(message) {
+    const el = $("load-error");
+    el.textContent = message;
+    el.hidden = !message;
+  }
+
+  function problemWith(r) {
+    if (!r || typeof r !== "object" || Array.isArray(r)) {
+      return "This file isn't a recording. Record one with DuckyDuck_record_simulation.";
+    }
+    for (const field of ["num_nodes", "start_edges", "iterations"]) {
+      if (!(field in r)) {
+        return `This file has no "${field}" field, so it isn't a recording from DuckyDuck_record_simulation.`;
+      }
+    }
+    return null;
+  }
+
+  function load(r, name) {
+    const problem = problemWith(r);
+    if (problem) { showError(problem); return; }
+    showError("");
+    stop();
+    rec = r;
+    const n = r.num_nodes;
+    const groups = Array.isArray(r.groups) ? r.groups : [];
+    numGroups = groups.length ? Math.max(...groups) + 1 : 1;
+
+    // Start groups apart, so communities settle as visible clusters.
+    nodes = Array.from({ length: n }, (_, i) => {
+      const g = groups[i] ?? 0;
+      const angle = (2 * Math.PI * g) / numGroups;
+      const spread = numGroups > 1 ? 160 : 0;
+      return {
+        id: i, group: g,
+        x: spread * Math.cos(angle) + (Math.random() - 0.5) * 60,
+        y: spread * Math.sin(angle) + (Math.random() - 0.5) * 60,
+      };
+    });
+    edges = new Set(r.start_edges.map(([a, b]) => key(a, b)));
+    step = 0;
+    firstSplit = r.iterations.findIndex((it) => it.connected === false);
+
+    if (sim) sim.stop();
+    sim = d3.forceSimulation(nodes)
+      .force("link", d3.forceLink([]).id((d) => d.id).distance(34).strength(0.5))
+      .force("charge", d3.forceManyBody().strength(-80).distanceMax(320))
+      .force("x", d3.forceX(0).strength(0.05))
+      .force("y", d3.forceY(0).strength(0.05))
+      .force("collide", d3.forceCollide(7))
+      .on("tick", draw)
+      .stop();
+    setLinks();
+    for (let i = 0; i < 300; i++) sim.tick();
+    view.ready = false;
+
+    setColorBy(numGroups > 1 ? "group" : "component");
+    $("file-name").textContent = name;
+    $("empty-state").hidden = true;
+    for (const id of ["first-button", "back-button", "play-button", "forward-button", "slider"]) {
+      $(id).disabled = false;
+    }
+    slider.max = r.iterations.length;
+    fillSettings(r.settings || {});
+    fillLegend();
+    updateReadout();
+    draw();
+  }
+
+  async function openFile(file) {
+    try {
+      load(JSON.parse(await file.text()), file.name);
+    } catch (e) {
+      showError(`Couldn't read ${file.name}: ${e.message}`);
+    }
+  }
+
+  // ---- stepping ------------------------------------------------------------
+
+  function setLinks() {
+    const links = [];
+    degrees = new Array(nodes.length).fill(0);
+    for (const k of edges) {
+      const [a, b] = parseKey(k);
+      links.push({ source: a, target: b });
+      degrees[a]++;
+      degrees[b]++;
+    }
+    sim.force("link").links(links);
+    findComponents();
+  }
+
+  function findComponents() {
+    const parent = nodes.map((_, i) => i);
+    const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+    for (const k of edges) {
+      const [a, b] = parseKey(k);
+      parent[find(a)] = find(b);
+    }
+    const sizes = new Map();
+    nodes.forEach((_, i) => sizes.set(find(i), (sizes.get(find(i)) || 0) + 1));
+    const ranked = [...sizes.entries()].sort((p, q) => q[1] - p[1]).map(([root]) => root);
+    const rank = new Map(ranked.map((root, i) => [root, i]));
+    componentOf = nodes.map((_, i) => rank.get(find(i)));
+    numComponents = ranked.length;
+  }
+
+  function goTo(target) {
+    if (!rec) return;
+    target = Math.max(0, Math.min(rec.iterations.length, target));
+    while (step < target) {
+      const it = rec.iterations[step];
+      for (const [a, b] of it.removed) edges.delete(key(a, b));
+      for (const [a, b] of it.added) edges.add(key(a, b));
+      step++;
+    }
+    while (step > target) {
+      step--;
+      const it = rec.iterations[step];
+      for (const [a, b] of it.added) edges.delete(key(a, b));
+      for (const [a, b] of it.removed) edges.add(key(a, b));
+    }
+    setLinks();
+    if (reduceMotion) {
+      for (let i = 0; i < 80; i++) sim.tick();
+      draw();
+    } else {
+      sim.alpha(Math.max(sim.alpha(), 0.3)).restart();
+    }
+    updateReadout();
+  }
+
+  function speed() { return Number($("speed-select").value); }
+
+  function play() {
+    if (!rec) return;
+    if (step >= rec.iterations.length) goTo(0);
+    playing = true;
+    updatePlayButton();
+    scheduleNext();
+  }
+
+  function scheduleNext() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!playing) return;
+      if (step >= rec.iterations.length) { stop(); return; }
+      goTo(step + 1);
+      scheduleNext();
+    }, 1000 / speed());
+  }
+
+  function stop() {
+    playing = false;
+    clearTimeout(timer);
+    updatePlayButton();
+  }
+
+  function updatePlayButton() {
+    $("play-button").setAttribute("aria-label", playing ? "Pause" : "Play");
+    $("play-icon").innerHTML = playing
+      ? '<path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/>'
+      : '<path d="M4 2.5v11L13.5 8z"/>';
+  }
+
+  // ---- readout -------------------------------------------------------------
+
+  function updateReadout() {
+    const total = rec.iterations.length;
+    slider.value = step;
+    $("counter").textContent = `${step} / ${total}`;
+    $("iteration-value").textContent = step;
+    $("edges-value").textContent = edges.size;
+    $("nodes-value").textContent = nodes.length;
+    const it = step > 0 ? rec.iterations[step - 1] : null;
+    $("step-value").innerHTML = it
+      ? `<span class="plus">+${it.added.length}</span> <span class="minus">−${it.removed.length}</span>`
+      : "start";
+    $("components-value").textContent = numComponents;
+    $("isolated-value").textContent = degrees.filter((d) => d === 0).length;
+
+    const chip = $("status-chip");
+    if (numComponents <= 1) {
+      chip.className = "chip ok";
+      chip.textContent = "Connected";
+    } else {
+      chip.className = "chip bad";
+      chip.textContent = `Split into ${numComponents} parts`;
+    }
+    const note = $("split-note");
+    if (firstSplit >= 0) {
+      note.hidden = false;
+      $("split-text").textContent = `First splits at iteration ${firstSplit + 1}`;
+      $("split-button").hidden = step === firstSplit + 1;
+    } else {
+      note.hidden = false;
+      $("split-text").textContent = `Stays connected for all ${total} iterations`;
+      $("split-button").hidden = true;
+    }
+  }
+
+  const SETTING_LABELS = [
+    ["structure", "Start"], ["model", "Model"], ["num_nodes", "Nodes"],
+    ["num_edges", "Edges"], ["num_groups", "Groups"], ["fraction_inside", "Inside groups"],
+    ["strength", "c in c / d²"], ["p_add", "p add"], ["p_remove", "p remove"],
+    ["max_iterations", "Max iterations"],
+  ];
+
+  function fillSettings(s) {
+    const grouped = s.structure === "communities" || s.structure === "cliques";
+    const shown = SETTING_LABELS.filter(([field]) => {
+      if (!(field in s)) return false;
+      if (field === "num_groups") return grouped;
+      if (field === "fraction_inside") return s.structure === "communities";
+      if (field === "strength") return s.model !== "simple";
+      if (field === "p_add") return s.model === "simple";
+      return true;
+    });
+    const dl = $("settings");
+    dl.replaceChildren();
+    for (const [field, label] of shown) {
+      const dt = document.createElement("dt");
+      dt.textContent = label;
+      const dd = document.createElement("dd");
+      const value = s[field];
+      dd.textContent = field === "fraction_inside" ? `${Math.round(value * 100)}%` : value;
+      dl.append(dt, dd);
+    }
+  }
+
+  function fillLegend() {
+    const items = [
+      '<li><span class="swatch-line"></span>Edge</li>',
+      '<li><span class="swatch-line added"></span>Added this iteration</li>',
+      '<li><span class="swatch-line removed"></span>Removed this iteration</li>',
+      '<li><span class="swatch-dot isolated"></span>Isolated node</li>',
+    ];
+    if (colorBy === "group" && numGroups > 1) {
+      for (let g = 0; g < Math.min(numGroups, 6); g++) {
+        items.push(`<li><span class="swatch-dot" style="background: var(--g${g + 1})"></span>Group ${g + 1}</li>`);
+      }
+      if (numGroups > 6) items.push("<li>Colors repeat after 6 groups</li>");
+    } else {
+      items.push('<li><span class="swatch-dot" style="background: var(--node)"></span>Largest component</li>');
+      items.push('<li><span class="swatch-dot" style="background: var(--g1)"></span>Split-off components</li>');
+    }
+    $("legend").innerHTML = items.join("");
+  }
+
+  function setColorBy(mode) {
+    colorBy = mode;
+    $("color-group").setAttribute("aria-pressed", String(mode === "group"));
+    $("color-component").setAttribute("aria-pressed", String(mode === "component"));
+    if (rec) { fillLegend(); draw(); }
+  }
+
+  // ---- drawing -------------------------------------------------------------
+
+  function resize() {
+    const rect = stage.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    view.ready = false;
+    draw();
+  }
+
+  function nodeColor(i) {
+    if (colorBy === "group") {
+      return numGroups > 1 ? colors.groups[nodes[i].group % 6] : colors.node;
+    }
+    return componentOf[i] === 0 ? colors.node : colors.groups[(componentOf[i] - 1) % 6];
+  }
+
+  function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.width / dpr;
+    const h = canvas.height / dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!rec || !nodes.length) return;
+
+    // Keep the whole graph in view, easing so the camera doesn't jump.
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const nd of nodes) {
+      minX = Math.min(minX, nd.x); maxX = Math.max(maxX, nd.x);
+      minY = Math.min(minY, nd.y); maxY = Math.max(maxY, nd.y);
+    }
+    const pad = 30;
+    const k = Math.min((w - 2 * pad) / Math.max(maxX - minX, 1), (h - 2 * pad) / Math.max(maxY - minY, 1), 3);
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    if (!view.ready || reduceMotion) {
+      view = { x: cx, y: cy, k, ready: true };
+    } else {
+      const t = 0.12;
+      view.x += (cx - view.x) * t;
+      view.y += (cy - view.y) * t;
+      view.k += (k - view.k) * t;
+    }
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(view.k, view.k);
+    ctx.translate(-view.x, -view.y);
+
+    const it = step > 0 ? rec.iterations[step - 1] : null;
+    const added = new Set(it ? it.added.map(([a, b]) => key(a, b)) : []);
+    const line = (a, b) => { ctx.moveTo(nodes[a].x, nodes[a].y); ctx.lineTo(nodes[b].x, nodes[b].y); };
+
+    ctx.lineCap = "round";
+    ctx.strokeStyle = colors.edge;
+    ctx.lineWidth = 1.1 / view.k;
+    ctx.beginPath();
+    for (const e of edges) {
+      if (!added.has(e)) { const [a, b] = parseKey(e); line(a, b); }
+    }
+    ctx.stroke();
+
+    if (it && it.removed.length) {
+      ctx.strokeStyle = colors.removed;
+      ctx.lineWidth = 1.6 / view.k;
+      ctx.setLineDash([4 / view.k, 4 / view.k]);
+      ctx.beginPath();
+      for (const [a, b] of it.removed) line(a, b);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (added.size) {
+      ctx.strokeStyle = colors.added;
+      ctx.lineWidth = 2.6 / view.k;
+      ctx.beginPath();
+      for (const e of added) { const [a, b] = parseKey(e); line(a, b); }
+      ctx.stroke();
+    }
+
+    for (const nd of nodes) {
+      const degree = degrees[nd.id];
+      const r = Math.min(3 + Math.sqrt(degree) * 1.3, 12) / view.k;
+      ctx.beginPath();
+      ctx.arc(nd.x, nd.y, r, 0, 2 * Math.PI);
+      if (degree === 0) {
+        ctx.fillStyle = colors.surface;
+        ctx.fill();
+        ctx.strokeStyle = colors.removed;
+        ctx.lineWidth = 2 / view.k;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = nodeColor(nd.id);
+        ctx.fill();
+        ctx.strokeStyle = colors.surface;
+        ctx.lineWidth = 1.2 / view.k;
+        ctx.stroke();
+      }
+    }
+  }
+
+  function toWorld(px, py) {
+    const dpr = window.devicePixelRatio || 1;
+    return [
+      (px - canvas.width / dpr / 2) / view.k + view.x,
+      (py - canvas.height / dpr / 2) / view.k + view.y,
+    ];
+  }
+
+  // ---- events --------------------------------------------------------------
+
+  d3.select(canvas).call(
+    d3.drag()
+      .subject((event) => {
+        if (!sim) return null;
+        const [x, y] = toWorld(event.x, event.y);
+        return sim.find(x, y, 14 / view.k) || null;
+      })
+      .on("start", (event) => {
+        if (!event.active && !reduceMotion) sim.alphaTarget(0.2).restart();
+        event.subject.fx = event.subject.x;
+        event.subject.fy = event.subject.y;
+      })
+      .on("drag", (event) => {
+        const [px, py] = d3.pointer(event.sourceEvent, canvas);
+        const [x, y] = toWorld(px, py);
+        event.subject.fx = x;
+        event.subject.fy = y;
+        if (reduceMotion) { event.subject.x = x; event.subject.y = y; draw(); }
+      })
+      .on("end", (event) => {
+        if (!event.active) sim.alphaTarget(0);
+        event.subject.fx = null;
+        event.subject.fy = null;
+      })
+  );
+
+  $("file-input").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (file) openFile(file);
+    e.target.value = "";
+  });
+  stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("dragging"); });
+  stage.addEventListener("dragleave", () => stage.classList.remove("dragging"));
+  stage.addEventListener("drop", (e) => {
+    e.preventDefault();
+    stage.classList.remove("dragging");
+    const file = e.dataTransfer.files[0];
+    if (file) openFile(file);
+  });
+
+  $("play-button").addEventListener("click", () => (playing ? stop() : play()));
+  $("back-button").addEventListener("click", () => { stop(); goTo(step - 1); });
+  $("forward-button").addEventListener("click", () => { stop(); goTo(step + 1); });
+  $("first-button").addEventListener("click", () => { stop(); goTo(0); });
+  $("split-button").addEventListener("click", () => { stop(); goTo(firstSplit + 1); });
+  slider.addEventListener("input", () => { stop(); goTo(Number(slider.value)); });
+  $("speed-select").addEventListener("change", () => { if (playing) scheduleNext(); });
+  $("color-group").addEventListener("click", () => setColorBy("group"));
+  $("color-component").addEventListener("click", () => setColorBy("component"));
+  $("example-select").addEventListener("change", (e) => {
+    const example = examples[Number(e.target.value)];
+    load(example.recording, example.name);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!rec || e.target.closest("input, select, textarea, button")) return;
+    if (e.key === " ") { e.preventDefault(); playing ? stop() : play(); }
+    else if (e.key === "ArrowRight") { stop(); goTo(step + 1); }
+    else if (e.key === "ArrowLeft") { stop(); goTo(step - 1); }
+    else if (e.key === "Home") { stop(); goTo(0); }
+    else if (e.key === "End") { stop(); goTo(rec.iterations.length); }
+  });
+
+  const onThemeChange = () => { readColors(); draw(); };
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", onThemeChange);
+  new MutationObserver(onThemeChange).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  new ResizeObserver(resize).observe(stage);
+
+  readColors();
+  resize();
+
+  const embedded = $("embedded-recordings").textContent.trim();
+  if (embedded) {
+    try {
+      examples = JSON.parse(embedded);
+      const select = $("example-select");
+      examples.forEach((example, i) => select.add(new Option(example.name, i)));
+      select.hidden = examples.length < 2;
+      $("example-label").hidden = examples.length < 2;
+      if (examples.length) load(examples[0].recording, examples[0].name);
+    } catch (e) {
+      showError(`The embedded recordings couldn't be read: ${e.message}`);
+    }
+  }
+})();
+</script>
+</body>
+</html>

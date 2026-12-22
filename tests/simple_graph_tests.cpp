@@ -39,3 +39,18 @@ TEST(SimpleGraphTest, IterateProbZeroOne) {
     EXPECT_FALSE(graph.isConnected());
     EXPECT_EQ(graph.numOfEdges(), 0);
 }
+TEST(SimpleGraphTest, IterateWithCustomRules) {
+    duck::SimpleGraph graph(4);
+    graph.iterate([](int, int) { return 0.0; },
+                  [](int ii, int) { return ii == 0 ? 1.0 : 0.0; });
+    EXPECT_EQ(graph.numOfEdges(), 3);
+    EXPECT_FALSE(graph.isConnected());
+}
+
+TEST(SimpleGraphTest, StartFromGraph) {
+    duck::Graph start(4, {{0, 1}, {1, 2}, {2, 3}});
+    duck::SimpleGraph graph(start, 0, 0);
+    EXPECT_EQ(graph.numOfEdges(), 3);
+    EXPECT_EQ(graph.iterate().size(), 0);
+    EXPECT_TRUE(graph.hasEdge(2, 3));
+}
